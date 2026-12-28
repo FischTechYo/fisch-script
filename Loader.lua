@@ -9,12 +9,12 @@
 -- // 4. script.lua never touches the user's screen
 
 -- !! FILL THESE IN BEFORE UPLOADING !!
-local KEYS_GIST_URL   = "https://gist.githubusercontent.com/YOUR_GITHUB_USERNAME/GIST_ID/raw/keys.txt"
-local PRIVATE_SCRIPT_URL = "https://raw.githubusercontent.com/YOUR_USERNAME/YOUR_PRIVATE_REPO/main/script.lua"
-local GITHUB_TOKEN    = "github_pat_XXXXXXXXXXXXXXXXXXXX" -- fine-grained token, read-only on private repo
-local GET_KEY_URL     = "https://linkvertise.com/YOUR_LINK" -- users go here to get a key
-local DISCORD_URL     = "discord.gg/YOUR_SERVER"
-local SCRIPT_VERSION  = "1.0.0"
+local KEYS_GIST_URL      = "https://gist.githubusercontent.com/FischTechYo/149c2882ede69f0d325402a93f83d91b/raw/keys.txt"
+local PRIVATE_SCRIPT_URL = "https://raw.githubusercontent.com/FischTechYo/Fischtech/main/script.lua"
+local TOKEN_URL          = "https://raw.githubusercontent.com/FischTechYo/Fischtech/main/token.txt"
+local GET_KEY_URL        = "https://linkvertise.com/YOUR_LINK"
+local DISCORD_URL        = "https://discord.gg/vXrFBXm5Jj"
+local SCRIPT_VERSION     = "1.0.0"
 
 -- ================================================
 -- services
@@ -50,11 +50,20 @@ local function fetchKeys()
     local ok, result = pcall(function()
         return game:HttpGet(KEYS_GIST_URL, true)
     end)
-    if not ok then return {} end
+    if not ok then
+        warn("[Fisch] fetchKeys HTTP failed: " .. tostring(result))
+        return {}
+    end
+    if result == nil or result == "" then
+        warn("[Fisch] fetchKeys got empty response")
+        return {}
+    end
+    warn("[Fisch] Gist raw response: " .. tostring(result):sub(1, 200))
     local keys = {}
     for line in result:gmatch("[^\r\n]+") do
         local trimmed = line:match("^%s*(.-)%s*$")
         if trimmed ~= "" then
+            warn("[Fisch] Loaded key from Gist: [" .. trimmed .. "]")
             keys[trimmed] = true
         end
     end
@@ -79,11 +88,15 @@ local function decodeExpiry(key)
 end
 
 local function isValidKey(input)
+    warn("[Fisch] Checking key: [" .. tostring(input) .. "]")
+
     -- 1. check expiry first (no network call needed)
     local expiry = decodeExpiry(input)
     if expiry == nil then
+        warn("[Fisch] decodeExpiry returned nil — bad format")
         return false, "Invalid key format."
     end
+    warn("[Fisch] Key expiry timestamp: " .. tostring(expiry) .. " | os.time(): " .. tostring(os.time()))
     if os.time() > expiry then
         return false, "Key expired. Get a new one."
     end
@@ -91,6 +104,7 @@ local function isValidKey(input)
     -- 2. check it exists in the Gist
     local keys = fetchKeys()
     if not keys[input] then
+        warn("[Fisch] Key not found in Gist table")
         return false, "Key not found."
     end
 
@@ -102,20 +116,31 @@ end
 -- ================================================
 local function loadScript()
     local ok, result = pcall(function()
-        -- Delta supports syn.request / request / http.request
+        -- Step 1: fetch the token from your private repo
+        -- token.txt contains only one line: your GitHub PAT
         local reqFn = syn and syn.request or (http and http.request) or request
-        local response = reqFn({
+        local tokenResp = reqFn({
+            Url    = TOKEN_URL,
+            Method = "GET",
+        })
+        if tokenResp.StatusCode ~= 200 then
+            error("Token fetch failed: HTTP " .. tostring(tokenResp.StatusCode))
+        end
+        local token = tokenResp.Body:match("^%s*(.-)%s*$") -- trim whitespace
+
+        -- Step 2: use that token to fetch script.lua
+        local scriptResp = reqFn({
             Url     = PRIVATE_SCRIPT_URL,
             Method  = "GET",
             Headers = {
-                ["Authorization"] = "token " .. GITHUB_TOKEN,
+                ["Authorization"] = "token " .. token,
                 ["Accept"]        = "application/vnd.github.v3.raw",
             },
         })
-        if response.StatusCode ~= 200 then
-            error("HTTP " .. tostring(response.StatusCode))
+        if scriptResp.StatusCode ~= 200 then
+            error("Script fetch failed: HTTP " .. tostring(scriptResp.StatusCode))
         end
-        return response.Body
+        return scriptResp.Body
     end)
     if not ok then
         warn("[Fisch] Failed to fetch script: " .. tostring(result))
