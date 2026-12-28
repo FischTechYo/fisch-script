@@ -11,7 +11,7 @@
 -- !! FILL THESE IN BEFORE UPLOADING !!
 local KEYS_GIST_URL      = "https://gist.githubusercontent.com/FischTechYo/149c2882ede69f0d325402a93f83d91b/raw/keys.txt"
 local PRIVATE_SCRIPT_URL = "https://raw.githubusercontent.com/FischTechYo/Fischtech/main/script.lua"
-local TOKEN_URL          = "https://raw.githubusercontent.com/FischTechYo/Fischtech/main/token.txt"
+local GITHUB_TOKEN       = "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"
 local GET_KEY_URL        = "https://linkvertise.com/YOUR_LINK"
 local DISCORD_URL        = "https://discord.gg/vXrFBXm5Jj"
 local SCRIPT_VERSION     = "1.0.0"
@@ -116,31 +116,19 @@ end
 -- ================================================
 local function loadScript()
     local ok, result = pcall(function()
-        -- Step 1: fetch the token from your private repo
-        -- token.txt contains only one line: your GitHub PAT
         local reqFn = syn and syn.request or (http and http.request) or request
-        local tokenResp = reqFn({
-            Url    = TOKEN_URL,
-            Method = "GET",
-        })
-        if tokenResp.StatusCode ~= 200 then
-            error("Token fetch failed: HTTP " .. tostring(tokenResp.StatusCode))
-        end
-        local token = tokenResp.Body:match("^%s*(.-)%s*$") -- trim whitespace
-
-        -- Step 2: use that token to fetch script.lua
-        local scriptResp = reqFn({
+        local response = reqFn({
             Url     = PRIVATE_SCRIPT_URL,
             Method  = "GET",
             Headers = {
-                ["Authorization"] = "token " .. token,
+                ["Authorization"] = "token " .. GITHUB_TOKEN,
                 ["Accept"]        = "application/vnd.github.v3.raw",
             },
         })
-        if scriptResp.StatusCode ~= 200 then
-            error("Script fetch failed: HTTP " .. tostring(scriptResp.StatusCode))
+        if response.StatusCode ~= 200 then
+            error("HTTP " .. tostring(response.StatusCode))
         end
-        return scriptResp.Body
+        return response.Body
     end)
     if not ok then
         warn("[Fisch] Failed to fetch script: " .. tostring(result))
